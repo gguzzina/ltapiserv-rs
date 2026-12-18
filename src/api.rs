@@ -16,6 +16,59 @@ impl Language {
             name: "".into(),
         }
     }
+
+    /// Short language code, e.g. "en" from "en-US"
+    pub fn short_code(&self) -> String {
+        self.code
+            .split('-')
+            .next()
+            .unwrap_or(&self.code)
+            .to_string()
+    }
+
+    /// Human-readable language name for display in client applications.
+    /// Falls back to a mapping of common codes, then to the code itself.
+    pub fn display_name(&self) -> String {
+        if !self.name.is_empty() {
+            return self.name.clone();
+        }
+        language_name_from_code(&self.code)
+    }
+
+    /// Convert to [`LanguageInfo`] for the `/languages` endpoint.
+    pub fn to_language_info(&self) -> LanguageInfo {
+        LanguageInfo {
+            name: self.display_name(),
+            code: self.short_code(),
+            long_code: self.code.clone(),
+        }
+    }
+}
+
+/// Language entry as returned by the `/languages` endpoint.
+/// Matches the LanguageTool HTTP API format.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageInfo {
+    pub name: String,
+    pub code: String,
+    pub long_code: String,
+}
+
+/// Map a language code to a human-readable name, following LanguageTool conventions.
+/// Only English and German are supported; unknown codes fall back to the code itself.
+fn language_name_from_code(code: &str) -> String {
+    let name = match code {
+        "en" => "English",
+        "en-GB" => "English (GB)",
+        "en-US" => "English (US)",
+        "de" => "German",
+        "de-AT" => "German (Austria)",
+        "de-CH" => "German (Switzerland)",
+        "de-DE" => "German (Germany)",
+        _ => return code.to_string(),
+    };
+    name.to_string()
 }
 impl std::fmt::Display for Language {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -45,6 +98,39 @@ mod test {
     fn language() {
         let l = Language::from_code("EN_US");
         assert_eq!(l, Language::default());
+    }
+
+    #[test]
+    fn language_short_code() {
+        assert_eq!(Language::from_code("en_US").short_code(), "en");
+        assert_eq!(Language::from_code("de-DE").short_code(), "de");
+        assert_eq!(Language::from_code("fr").short_code(), "fr");
+        assert_eq!(Language::from_code("ca_ES_valencia").short_code(), "ca");
+    }
+
+    #[test]
+    fn language_display_name() {
+        assert_eq!(Language::from_code("en_US").display_name(), "English (US)");
+        assert_eq!(
+            Language::from_code("de_DE").display_name(),
+            "German (Germany)"
+        );
+        // Unsupported codes fall back to the code itself
+        assert_eq!(Language::from_code("fr").display_name(), "fr");
+        assert_eq!(Language::from_code("xx_YY").display_name(), "xx-YY");
+        // Explicit name takes precedence
+        let mut l = Language::from_code("en_US");
+        l.name = "Custom Name".into();
+        assert_eq!(l.display_name(), "Custom Name");
+    }
+
+    #[test]
+    fn language_info_serialization() {
+        let info = Language::from_code("en_US").to_language_info();
+        let json = serde_json::to_value(&info).unwrap();
+        assert_eq!(json["name"], "English (US)");
+        assert_eq!(json["code"], "en");
+        assert_eq!(json["longCode"], "en-US");
     }
 }
 

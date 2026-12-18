@@ -55,6 +55,12 @@ impl IntoResponse for Error {
 
 type CheckersExt = Extension<Arc<RwLock<Checkers>>>;
 
+/// List supported languages, matching the LanguageTool `/languages` API.
+async fn languages(Extension(checkers): CheckersExt) -> Json<Vec<api::LanguageInfo>> {
+    let checkers = checkers.read_owned().await;
+    Json(vec![checkers.language.to_language_info()])
+}
+
 /// Main endpoint.
 async fn check(
     Extension(checkers): CheckersExt,
@@ -165,6 +171,8 @@ async fn main_impl() -> anyhow::Result<()> {
     let app = axum::Router::new()
         .route("/check", axum::routing::post(check))
         .route("/v2/check", axum::routing::post(check))
+        .route("/languages", axum::routing::get(languages))
+        .route("/v2/languages", axum::routing::get(languages))
         .layer(tower_http::cors::CorsLayer::new().allow_origin(tower_http::cors::Any))
         .layer(axum::extract::Extension(checkers))
         .layer(axum::extract::Extension(Arc::new(args)));
